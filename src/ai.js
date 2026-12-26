@@ -2,7 +2,7 @@
 import{R,HOUSE,TOWER,FORGE,CROWN,HILL,rng,capOf,upCost,makes,heart,starOf,SEED,MINE,HOME,SAFE}from'./sim.js';import{POWERS}from'./powers.js';
 // what it values; found by letting thousands of commanders play each other (test/evolve.mjs)
 export const W={hold:0.04,holdT:12.25,help:0.92,base:0,must:0.77,span:40.85,crowd:1.4,forge:30.79,forgeA:0.31,tower:8.67,foeK:0.94,foeB:3.84,foeR:5.88,last:11.64,costN:0.51,costF:0.75,far:2.45,mor:1.14,vult:3.12,marg:3.84,towerM:7.75,fear:2.59,up:0.52,upR:26.4,upC:0.77,upF:4.72,upSafe:12.22,tUp:9.7,def:22.61,defL:3.21,flow:2.93,flowAt:0.95,edge:5.71,min:0.69,min2:1.9,risk:0,bank:0,tUpQ:2,defT:0.6,turnF:11};
-const DIAL={every:[4.4,3.2,2.2,1.4,.5],react:[3.2,2.2,1.4,.8,.2],src:[1,1,1,1,1],noise:[.9,.6,.32,.17,.02],up:[.25,.45,.8,1,1],guard:[.1,.3,.7,1,1],idle:[.4,.22,.08,.02,0],over:[.8,.95,1.15,1.3,1.37],power:[0,.12,.45,.85,1],build:[.1,.25,.6,1,1],twice:[0,0,.15,.5,.8]};
+const DIAL={every:[4.4,3.2,2.2,1.4,.5],react:[3.2,2.2,1.4,.8,.6],src:[1,1,1,1,1],noise:[.9,.6,.32,.17,.02],up:[.25,.45,.8,1,1],guard:[.1,.3,.7,1,1],idle:[.4,.22,.08,.02,0],over:[.8,.95,1.15,1.3,1.37],power:[0,.12,.45,.85,1],build:[.1,.25,.6,1,1],twice:[0,0,.15,.5,.8]};
 export const mind=t=>{t=Math.max(0,Math.min(4,t));const i=Math.min(3,t|0),f=t-i,m={};for(const k in DIAL)m[k]=DIAL[k][i]+(DIAL[k][i+1]-DIAL[k][i])*f;m.src=Math.round(m.src);m.wise=Math.max(0,Math.min(1,(t-1.2)/1.6));return m};
 export const DEFAULT={easy:.8,medium:1.8,hard:2.9,expert:4};
 // how each power is best used: [family, ...]
