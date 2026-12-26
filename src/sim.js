@@ -26,7 +26,7 @@ const O={x:0,z:0,dx:0,dz:0},F32=['x','z','px','pz','s','lane','spd','att','ice',
 // mode 0: on the road, 1: straight through the air. flag bits: 1 going home, 2 cannot be touched by powers or towers, 4 cannot capture, 8 jumps ahead, 16 shining (kills who touches it)
 export const HOME=1,SAFE=2,RAM=4,JUMP=8,AURA=16;
 export class Sim{
- constructor(L,o={}){this.L=L;this.rnd=rng(o.seed??7);this.time=0;this.phase='play';this.win=-1;this.why='';this.log=o.log?[]:null;this.mode=L.mode||'war';this.campaign=o.campaign??L.campaign??true;this.slots=o.slots??L.slots??4;
+ constructor(L,o={}){this.L=L;this.rnd=rng(o.seed??7);this.time=0;this.phase='play';this.win=-1;this.why='';this.log=o.log?[]:null;this.rule=L.mode||'war';this.campaign=o.campaign??L.campaign??true;this.slots=o.slots??L.slots??4;
   this.sides=L.sides||2;this.human=1;this.team=[0,...(L.team||[1,2,3,4])];
   this.nodes=L.nodes.map((n,i)=>({i,x:n.x,z:n.z,type:n.type||0,own:n.own||0,units:n.units??10,lv:n.lv||1,work:null,cool:.3+(i*.13)%.5,yaw:0,took:-9,was:0,heat:0,sos:0,fx:{},next:null,born:n.own||0}));
   this.walls=L.walls||[];this.zones=L.zones||[];this.slow=this.zones.some(z=>z.k==='slow');
@@ -34,7 +34,8 @@ export class Sim{
   this.paths=o.paths||makePaths(this.nodes,this.walls);
   this.n=0;for(const k of F32)this[k]=new Float32Array(MAX);for(const k of U8)this[k]=new Uint8Array(MAX);this.sw=new Int32Array(MAX);this.sd=new Uint16Array(MAX);
   this.streams=[];this.sid=1;this.fields=[];this.silence=0;this.still=0;this.lastPower=null;
-  this.P=[...Array(6)].map((_,k)=>({o:k,morale:0,energy:0,cd:[0,0,0,0],calm:0,hero:(o.heroes||L.heroes||[])[k]??0,pass:{att:1,def:1,spd:1,make:1,...(o.pass&&o.pass[k])},out:k>this.sides||k===0,gold:null,victim:0,noE:0,lock:0,made:0,lost:0,killed:0,taken:0,points:R.hillPoints}));
+  this.P=[...Array(6)].map((_,k)=>({o:k,morale:0,energy:0,cd:[0,0,0,0],calm:0,hero:(o.heroes||L.heroes||[])[k]??0,pass:{att:1,def:1,spd:1,make:1,dh:1,dt:1,df:1,...(o.pass&&o.pass[k]),...(o.gear&&o.gear[k]&&o.gear[k].pass)},leg:o.gear&&o.gear[k]?o.gear[k].leg:null,x:o.gear&&o.gear[k]&&(o.slots??L.slots??4)>0?o.gear[k].x:[],out:k>this.sides||k===0,gold:null,victim:0,noE:0,lock:0,made:0,lost:0,killed:0,taken:0,points:R.hillPoints}));
+  for(const p of this.P){for(const e of p.x)p.cd.push(0);if(p.leg&&p.leg.has('0a')){p.floor=R.star[1];p.morale=R.star[1]}}
   this.forge=new Uint8Array(6);this.total=new Float32Array(6);this.limit=new Float32Array(6);this.houses=new Uint8Array(6);this.arr=[];this.count()}
  ev(t,a){if(this.log)this.log.push({t,...a})}
  friend(a,b){return a===b||(a&&b&&this.team[a]===this.team[b])}
@@ -44,15 +45,15 @@ export class Sim{
  frozen(n){return n.fx.ice||n.fx.pot}
  // ---------- strength
  forgeAtt(o){return R.fAtt[Math.min(4,this.forge[o])]}forgeDef(o){return R.fDef[Math.min(4,this.forge[o])]}
- attack(o){if(!o)return 1;const p=this.P[o];return(1+R.mAtt*heart(p.morale))*this.forgeAtt(o)*p.pass.att}
- speedOf(o){if(!o)return R.speed;const p=this.P[o];return R.speed*(1+R.mSpd*heart(p.morale))*p.pass.spd}
+ attack(o){if(!o)return 1;const p=this.P[o];return(1+R.mAtt*heart(p.morale))*this.forgeAtt(o)*p.pass.att*(p.victim>0&&p.leg&&p.leg.has('21r')?1.3:1)}
+ speedOf(o){if(!o)return R.speed;const p=this.P[o];return R.speed*(1+R.mSpd*heart(p.morale))*p.pass.spd*(p.victim>0&&p.leg&&p.leg.has('21r')?1.3:1)}
  // what one soldier inside is worth against one attacker
- guard(n){const f=n.fx,tw=f.tower;let d=tw?R.tDef[tw.lv]:n.type===HOUSE?R.def[n.lv]:n.type===TOWER?R.tDef[n.lv]:n.type===FORGE?1:R.sDef;if(n.own){const p=this.P[n.own];d*=(1+R.mDef*heart(p.morale))*R.fDef[Math.min(4,this.forge[n.own]+(f.totem?1:0))]*p.pass.def}if(f.wall)d*=f.wall.k;if(f.bare)d*=f.bare.k;return d}
+ guard(n){const f=n.fx,tw=f.tower;let d=tw?R.tDef[tw.lv]:n.type===HOUSE?R.def[n.lv]:n.type===TOWER?R.tDef[n.lv]:n.type===FORGE?1:R.sDef;if(n.own){const p=this.P[n.own];d*=(1+R.mDef*heart(p.morale))*R.fDef[Math.min(4,this.forge[n.own]+(f.totem?f.totem.n||1:0))]*p.pass.def*(n.type===HOUSE?p.pass.dh:n.type===TOWER?p.pass.dt:n.type===FORGE?p.pass.df:1)}if(f.wall)d*=f.wall.k;if(f.bare)d*=f.bare.k;if(f.amp)d*=f.amp.k;if(f.sap)d*=f.sap.k;return d}
  isTower(n){return n.type===TOWER||!!n.fx.tower}towerLv(n){return n.fx.tower?n.fx.tower.lv:n.lv}
  range(n){return R.tRange[this.towerLv(n)]*(n.fx.soul?n.fx.soul.k:1)}
  count(){this.forge.fill(0);this.total.fill(0);this.limit.fill(0);this.houses.fill(0);for(const n of this.nodes)if(n.own){this.houses[n.own]++;this.total[n.own]+=n.units;if(n.type===FORGE&&!this.frozen(n)&&!n.fx.tower)this.forge[n.own]++;if(makes(n))this.limit[n.own]+=capOf(n)}for(let i=0;i<this.n;i++)this.total[this.own[i]]++}
  // ---------- morale
- cheer(o,p,why){if(!o||this.still>0)return;const q=this.P[o];if(q.out)return;if(p<0&&(q.lock>0||q.gold))return;const s=starOf(q.morale);q.morale=Math.max(0,Math.min(R.star[5],q.morale+p));q.calm=0;const e=starOf(q.morale);if(e!==s)this.ev('star',{own:o,up:e>s,n:e})}
+ cheer(o,p,why){if(!o||this.still>0)return;const q=this.P[o];if(q.out)return;if(p<0&&(q.lock>0||q.gold))return;const s=starOf(q.morale);q.morale=Math.max(q.floor||0,Math.min(R.star[5],q.morale+p));q.calm=0;const e=starOf(q.morale);if(e!==s)this.ev('star',{own:o,up:e>s,n:e})}
  // ---------- orders
  free(i){const n=this.nodes[i];let p=0;for(const s of this.streams)if(s.a===i&&s.own===n.own)p+=s.left;return Math.max(0,Math.floor(n.units)-p)}
  may(o,a){const A=this.nodes[a];if(!A||this.phase!=='play'||A.fx.lock||A.fx.held||A.fx.pot)return false;return A.own===o||(A.next&&A.next.k==='puppet'&&A.next.own===o)}
@@ -77,9 +78,9 @@ export class Sim{
  // ---------- one tick
  step(dt=R.dt){if(this.phase!=='play')return;this.time+=dt;const N=this.nodes;this.count();
   if(this.silence>0)this.silence-=dt;if(this.still>0)this.still-=dt;
-  for(let o=1;o<=this.sides;o++){const p=this.P[o];if(p.out)continue;if(p.noE>0)p.noE-=dt;else p.energy=Math.min(R.eMax,p.energy+R.energy*dt*(this.rush()?2:1)*(p.pass.energy||1));const q=dt*(this.rush()?2:1)*(p.pass.cool||1);for(let k=0;k<4;k++)if(p.cd[k]>0)p.cd[k]-=q;if(p.lock>0)p.lock-=dt;if(p.victim>0)p.victim-=dt;
+  for(let o=1;o<=this.sides;o++){const p=this.P[o];if(p.out)continue;if(p.noE>0)p.noE-=dt;else p.energy=Math.min(R.eMax,p.energy+R.energy*dt*(this.rush()?2:1)*(p.pass.energy||1));const q=dt*(this.rush()?2:1)*(p.pass.cool||1);for(let k=0;k<p.cd.length;k++)if(p.cd[k]>0)p.cd[k]-=q;if(p.halt>0)p.halt-=dt;if(p.mk2&&(p.mk2.t-=dt)<=0)p.mk2=null;if(p.lock>0)p.lock-=dt;if(p.victim>0)p.victim-=dt;
    if(p.gold&&(p.gold.t-=dt)<=0){p.morale=p.gold.was;p.gold=null;this.ev('star',{own:o,up:false,n:starOf(p.morale)})}
-   p.calm+=dt;const s=starOf(p.morale);if(p.calm>R.idle[s]&&p.lock<=0&&this.still<=0&&!p.gold&&p.morale>0){p.morale=Math.max(0,p.morale-R.fade[s]*dt*(p.pass.fade||1));const e=starOf(p.morale);if(e<s)this.ev('star',{own:o,up:false,n:e})}}
+   if(p.floor&&!p.gold&&p.morale<p.floor)p.morale=p.floor;p.calm+=dt;const s=starOf(p.morale);if(p.calm>R.idle[s]&&p.lock<=0&&this.still<=0&&!p.gold&&p.morale>0){p.morale=Math.max(p.floor||0,p.morale-R.fade[s]*dt*(p.pass.fade||1));const e=starOf(p.morale);if(e<s)this.ev('star',{own:o,up:false,n:e})}}
   // houses fill, work goes on
   for(const n of N){if(n.heat>0)n.heat-=dt*2;if(n.sos>0)n.sos-=dt;if(this.fxStep)this.fxStep(n,dt);if(n.work&&!this.frozen(n)&&(n.work.t+=dt)>=n.work.T)this.finish(n);
    if(makes(n)&&n.own)this.produce(n,dt)}
@@ -87,7 +88,7 @@ export class Sim{
   for(let k=this.streams.length-1;k>=0;k--){const s=this.streams[k],A=N[s.a];if(A.own!==s.own&&!s.puppet||A.fx.lock||A.fx.pot){this.streams.splice(k,1);continue}s.t-=this.speedOf(s.own)*s.spd*dt;while(s.t<=0&&s.left>0){const c=Math.min(R.row,s.left,Math.floor(A.units+1e-6),MAX-this.n);if(c<1){s.left=0;break}s.t+=s.gap;A.units-=c;s.left-=c;this.row(s,c)}if(s.left<=0)this.streams.splice(k,1)}
   this.move(dt);if(this.fields.length)this.fieldStep(dt);this.arrive();this.towers(dt);this.judge(dt)}
  crowd(o){const q=this.total[o]/(this.limit[o]||1);return q<.5?1:q<1?.75:.5}
- produce(n,dt){if(this.frozen(n)||n.fx.tower||n.fx.moth||n.fx.seal||n.work&&n.work.k==='turn')return;const cap=capOf(n)*(this.P[n.own].pass.cap||1);let r=(n.type===HOUSE?R.rate[n.lv]:R.sRate)*n.zone*this.crowd(n.own)*this.P[n.own].pass.make;if(!r)return;if(n.fx.fast)r*=n.fx.fast.k;if(n.fx.spy)r*=n.fx.spy.k;if(n.fx.plague)r*=.5;
+ produce(n,dt){const tw=n.fx.tower;if(tw&&tw.one&&!this.frozen(n)){n.units+=dt;return}if(n.fx.halt||this.P[n.own].halt>0||this.frozen(n)||tw&&!tw.prod||n.fx.moth||n.fx.seal||n.work&&n.work.k==='turn')return;const cap=capOf(n)*(this.P[n.own].pass.cap||1);let r=(n.type===HOUSE?R.rate[n.lv]:R.sRate)*n.zone*this.crowd(n.own)*this.P[n.own].pass.make;if(!r)return;if(n.fx.fast)r*=n.fx.fast.k;if(n.fx.spy)r*=n.fx.spy.k;if(n.fx.plague)r*=.5;if(this.P[n.own].mk2)r*=this.P[n.own].mk2.k;
   if(n.fx.defect){n.fx.defect.acc+=r*dt;return}
   const flow=this.P[n.own].flow;if(flow&&flow.t>0){const T=this.nodes[flow.i];if(T&&T.own===n.own){T.units+=r*dt;this.P[n.own].made+=r*dt;return}}
   if(n.units<cap){n.units=Math.min(cap,n.units+r*dt);this.P[n.own].made+=r*dt}}
@@ -99,12 +100,12 @@ export class Sim{
    else{const T=N[home?this.a[i]:this.b[i]],dx=T.x-this.x[i],dz=T.z-this.z[i],l=Math.hypot(dx,dz);this.s[i]+=v*dt;if(l<=.42+v*dt){arr.push(i);continue}
     const k=Math.min(1,l/1.4),ln=this.lane[i]*k*.0;this.x[i]+=dx/l*v*dt-dz/l*ln;this.z[i]+=dz/l*v*dt+dx/l*ln}}}
  // soldiers that reached a door in the same tick fight as one row
- arrive(){const arr=this.arr;if(!arr.length)return;const G=new Map();for(const i of arr){const t=this.flag[i]&HOME?this.a[i]:this.b[i],o=this.own[i],ram=this.flag[i]&RAM?1:0,key=t*64+o*2+ram;let g=G.get(key);if(!g)G.set(key,g={t,o,ram,n:0,pow:0,kinds:0,lead:i,sw:this.sw[i],ghost:0,ill:0});g.n++;g.pow+=this.att[i]*(this.kind[i]===HEN?1/(this.attack(o)||1):1);if(this.flag[i]&32&&this.kind[i]!==SLUG)g.ill=1;if(this.kind[i]===GHOST)g.ghost++}
+ arrive(){const arr=this.arr;if(!arr.length)return;const G=new Map();for(const i of arr){const t=this.flag[i]&HOME?this.a[i]:this.b[i],o=this.own[i],ram=this.flag[i]&RAM?1:0,key=t*64+o*2+ram;let g=G.get(key);if(!g)G.set(key,g={t,o,ram,n:0,pow:0,kinds:0,lead:i,sw:this.sw[i],ghost:0,ill:0});g.n++;if(this.att[i]<0)g.raw=(g.raw||0)+1;else g.pow+=this.att[i]*(this.kind[i]===HEN?1/(this.attack(o)||1):1);if(this.flag[i]&32&&this.kind[i]!==SLUG)g.ill=1;if(this.kind[i]===GHOST)g.ghost++}
   for(const i of arr)this.drop(i);for(const g of G.values())this.enter(this.nodes[g.t],g)}
  enter(n,g){const o=g.o;if(this.onEnter&&this.onEnter(n,g)===false)return;
   if(this.friend(o,n.own)&&o){if(!g.ram)n.units+=g.n;return}
   if(!o&&!n.own){if(!g.ram)n.units+=g.n;return}
-  const A=this.attack(o)*(o&&this.fieldForge?this.fieldForge(n,o):1),d=this.guard(n),hit=g.pow*A/d,had=n.units;n.heat=1;if(n.own)n.sos=2.2;
+  const A=this.attack(o)*(o&&this.fieldForge?this.fieldForge(n,o):1),d=this.guard(n),hit=g.pow*A/d+(g.raw||0),had=n.units;n.heat=1;if(n.own)n.sos=2.2;
   if(n.fx.iron){this.fell(o,n.own,g.n,n);this.ev('hit',{i:n.i,own:o,n:g.n,x:n.x,z:n.z});return}
   if(n.fx.sum)n.fx.sum.dmg+=Math.min(hit,had);if(n.fx.veer&&this.veer(n,hit,g))return;
   n.units-=hit;if(n.units>=0||g.ram){if(n.units<0)n.units=0;this.fell(o,n.own,g.n,n);this.ev('hit',{i:n.i,own:o,n:g.n,x:n.x,z:n.z});if(n.fx.life&&n.units<1&&this.revive)this.revive(n);return}
@@ -127,8 +128,8 @@ export class Sim{
   let live=0;const teams=new Set();for(let o=1;o<=this.sides;o++){const p=this.P[o];if(p.out)continue;if(!K[o]&&!C[o]){p.out=true;this.ev('out',{own:o});continue}live++;teams.add(this.team[o])}
   if(teams.size<=1){const t=[...teams][0]??this.team[2];return this.end(t,'war')}
   if(this.P[this.human].out&&![1,2,3,4].some(o=>o!==this.human&&o<=this.sides&&!this.P[o].out&&this.friend(o,this.human)))return this.end(this.lead(),'war');
-  if(this.mode==='crown'&&crowns){let t=0;for(const u of teams){let c=0;for(let o=1;o<=this.sides;o++)if(this.team[o]===u)c+=hold[o];if(c===crowns)t=u}if(t){this.own1=this.own1===t?t:(this.ownT=0,t);this.ownT+=dt;if(this.ownT>=1)return this.end(t,'crown')}else{this.own1=0;this.ownT=0}}
-  if(this.mode==='hill'){for(let o=1;o<=this.sides;o++)if(hold[o]){for(let q=1;q<=this.sides;q++)if(this.team[q]===this.team[o])this.P[q].points-=hold[o]*dt;if(this.P[o].points<=0)return this.end(this.team[o],'hill')}}}
+  if(this.rule==='crown'&&crowns){let t=0;for(const u of teams){let c=0;for(let o=1;o<=this.sides;o++)if(this.team[o]===u)c+=hold[o];if(c===crowns)t=u}if(t){this.own1=this.own1===t?t:(this.ownT=0,t);this.ownT+=dt;if(this.ownT>=1)return this.end(t,'crown')}else{this.own1=0;this.ownT=0}}
+  if(this.rule==='hill'){for(let o=1;o<=this.sides;o++)if(hold[o]){for(let q=1;q<=this.sides;q++)if(this.team[q]===this.team[o])this.P[q].points-=hold[o]*dt;if(this.P[o].points<=0)return this.end(this.team[o],'hill')}}}
  lead(){let b=2,s=-1;for(let o=1;o<=this.sides;o++)if(!this.P[o].out&&this.total[o]>s){s=this.total[o];b=o}return this.team[b]}
  end(t,why){this.phase='over';this.win=t;this.why=why;this.won=t===this.team[this.human];this.ev('over',{team:t,why})}
  fieldStep(){}

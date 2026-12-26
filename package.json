@@ -1,11 +1,11 @@
 {
  "name": "siraj",
- "version": "1.0.0",
+ "version": "2.0.0",
  "type": "module",
  "private": true,
  "scripts": {
   "build": "node build.mjs web && cp dist/web/* .",
-  "test": "node test/shape.mjs && node test/powers.mjs"
+  "test": "node test/shape.mjs && node test/rules.mjs && node test/powers.mjs && node test/kit.mjs"
  },
  "dependencies": {
   "three": "0.188.0",

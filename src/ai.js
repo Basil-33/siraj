@@ -40,7 +40,7 @@ export class Mind{
   if(rnd()<m.guard)for(const n of mine){const need=danger[n.i];if(need<=0)continue;const e=inc[n.i].eta,L=mine.filter(a=>a!==n&&spare[a.i]>3&&S.dist(a.i,n.i)/sp<e+2.2).sort((a,b)=>S.dist(a.i,n.i)-S.dist(b.i,n.i)).slice(0,m.src);let got=0;const src=[];for(const a of L){const f=need-got>spare[a.i]*.5?1:.5;src.push([a.i,f]);got+=free[a.i]*f;if(got>=need+3)break}if(src.length&&got>=need*(n.lv>3?.45:.7))opt.push({v:w.def+n.lv*w.defL+(n.type>=CROWN?14:0)-e*w.defT+jit(),k:'send',src,dst:n.i,help:1});
    if(got<need*.7&&wise>.4&&e<1.3&&free[n.i]>8&&must[n.i]>n.units*1.8){const t=mine.filter(a=>a!==n&&!danger[a.i]).sort((a,b)=>S.dist(n.i,a.i)-S.dist(n.i,b.i))[0];if(t)opt.push({v:9+free[n.i]*.1,k:'send',src:[[n.i,1]],dst:t.i,help:1})}}
   // what is worth taking
-  const special=S.mode==='crown'?26:S.mode==='hill'?34:0;
+  const special=S.rule==='crown'?26:S.rule==='hill'?34:0;
   for(const n of N){if(S.friend(n.own,o)||n.fx.pot)continue;const L=mine.filter(a=>spare[a.i]>=4&&S.dist(a.i,n.i)<90).sort((a,b)=>S.dist(a.i,n.i)-S.dist(b.i,n.i)).slice(0,m.src);if(!L.length)continue;
    const g=S.guard(n)/A,have=this.count(S,n),x=inc[n.i];let got=0,best=null;const src=[];
    for(const a of L){const e=S.dist(a.i,n.i)/sp;src.push(a);got+=spare[a.i];const rate=n.own&&makes(n)?(n.type===HOUSE?R.rate[n.lv]:R.sRate)*.8:0;let d=Math.min(Math.max(have,n.own?capOf(n):have),have+rate*(e+1.2));for(const[k,c]of x.by)d+=k===n.own?c*(x.eta<e+1?1:.4):-c*S.attack(k)/S.guard(n)*(x.eta<e?.6:0);d=Math.max(0,d);
